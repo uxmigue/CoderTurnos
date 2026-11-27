@@ -2,7 +2,7 @@
 
 Un bot que atiende pacientes por **Telegram** y **Gmail**. Un **AI Agent** busca la información del consultorio en una **base vectorial (RAG)** y decide: **responder** la consulta, **agendar** el turno en Google Sheets o **derivar** a la recepción.
 
-**Archivos:** `workflow-agente-rag.json` (workflow de n8n) · `system-prompt.md` · `datos/` (datos de ejemplo de las hojas) · `capturas/`
+**Archivos:** `CoderTurnos.json` (workflow exportado de n8n) · `system-prompt.md` · capturas (`.png`)
 
 ## Cómo funciona
 
@@ -111,14 +111,14 @@ Respondé ÚNICAMENTE con el JSON pedido, sin texto extra:
 
 ## 7. Capturas
 
-![Canvas](capturas/canvas.png)
-![Ejecución](capturas/ejecucion-agendar.png)
-![Telegram](capturas/telegram-chat.png)
-![Sheets](capturas/sheets-turnos.png)
+![Canvas](canvas.png)
+![Ejecución](ejecucion-agendar.png)
+![Telegram](telegram-chat.png)
+![Sheets](sheets-turnos.png)
 
 ## Checklist
 
-- [x] Workflow `.json` exportado de n8n.
+- [x] Workflow `CoderTurnos.json` exportado de n8n.
 - [x] Caso de negocio, ROI y justificación (sección 1).
 - [x] Modelo local vs nube y vector store (secciones 3 y 4).
 - [x] Por qué un AI Agent con RAG (sección 2).
