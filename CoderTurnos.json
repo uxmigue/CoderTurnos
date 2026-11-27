@@ -1,0 +1,1638 @@
+{
+  "name": "Asignador de turnos - Agente con RAG",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 1) Indexado RAG (se ejecuta a mano)\nLee la hoja **BaseConocimiento** de Google Sheets, convierte cada fila en texto, genera embeddings (**Gemini** gemini-embedding-001) y los guarda en el **Simple Vector Store** de n8n.\nCorrerlo una vez, cada vez que cambie la info del consultorio y después de reiniciar n8n (la base vive en memoria).",
+        "width": 900,
+        "height": 560,
+        "color": 4
+      },
+      "id": "3fa668e2-5cf6-4c4d-81ff-c626c40f88fe",
+      "name": "Nota indexado",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        -620
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2) Entradas\n**Telegram Trigger**: mensajes al bot del consultorio.\n**Gmail Trigger**: mails nuevos no leídos.\nAmbas se normalizan al mismo formato para que el resto del flujo sea uno solo.",
+        "width": 460,
+        "height": 520,
+        "color": 5
+      },
+      "id": "c39542ff-4e57-4e9a-9eeb-98174afd4958",
+      "name": "Nota entradas",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3) Validación + Agente con RAG\n**IF**: descarta mensajes vacíos o sin texto, ej. stickers/fotos (error 1).\nEl **agente** (Gemini 2.5 Flash) busca en la base de conocimiento (Simple Vector Store) y DECIDE: responder, agendar o derivar.\nEl **Structured Output Parser** obliga a devolver JSON.\nSi el agente falla (error de la API de Gemini) o devuelve algo vacío, sale por el camino de **fallback** (error 2).",
+        "width": 760,
+        "height": 800,
+        "color": 6
+      },
+      "id": "7c358fbd-22c5-44e8-92e1-916d60a5bf15",
+      "name": "Nota agente",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        220,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4) Acción y salida\n**Switch** según la decisión del agente:\n- agendar → fila en Sheets **Turnos**\n- derivar → fila en Sheets **Derivaciones** (la recepción la revisa)\n- responder → directo a la respuesta\nAl final se responde por el mismo canal por el que llegó (Telegram o mail).",
+        "width": 900,
+        "height": 760,
+        "color": 7
+      },
+      "id": "3d3d9a5d-0817-4b9a-84f3-462cedb60351",
+      "name": "Nota salidas",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1000,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 5) Errores técnicos\n**Error Trigger**: si cualquier nodo falla sin manejo, lo registra en la hoja **Errores**.\nConfigurar en *Settings → Error workflow* este mismo workflow.",
+        "width": 560,
+        "height": 260,
+        "color": 3
+      },
+      "id": "f7336c32-b197-4af4-b62b-465a6e19b6e3",
+      "name": "Nota errores",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        820
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "66df2418-002a-41fa-ac54-2c841329c9bb",
+      "name": "Indexar base (manual)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -200,
+        -440
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "PEGAR_ID_DE_TU_GOOGLE_SHEET",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "BaseConocimiento",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "d23c5e33-6d8e-4c17-a3f6-5c38b27f7c2f",
+      "name": "Leer base de conocimiento",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        20,
+        -440
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "memoryKey": "consultorio_kb",
+        "clearStore": true
+      },
+      "id": "225afafb-7316-409f-8b42-57365f7cf9d2",
+      "name": "Vector Store - Guardar",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.1,
+      "position": [
+        260,
+        -440
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-embedding-001"
+      },
+      "id": "be9667b2-9633-4569-8dec-66bb07e2838f",
+      "name": "Embeddings Gemini (indexado)",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        200,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "jsonMode": "expressionData",
+        "jsonData": "=Especialidad: {{ $json.especialidad }}\nTema: {{ $json.tema }}\nInformación: {{ $json.informacion }}",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "especialidad",
+                "value": "={{ $json.especialidad }}"
+              },
+              {
+                "name": "tema",
+                "value": "={{ $json.tema }}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "3f22eef4-a8ac-48f6-93ce-640dced83352",
+      "name": "Cargador de documentos",
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1,
+      "position": [
+        400,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "chunkSize": 500,
+        "chunkOverlap": 50,
+        "options": {}
+      },
+      "id": "8445dc34-945a-4f41-991e-c38f0d38bd66",
+      "name": "Divisor de texto",
+      "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+      "typeVersion": 1,
+      "position": [
+        480,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "id": "c3ee828b-52e9-4400-a030-30a4eb4471f5",
+      "name": "Telegram - Mensaje nuevo",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -200,
+        100
+      ],
+      "webhookId": "bb963b14-459e-4c32-8215-ac1c954ec875"
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {
+          "q": "-from:me -category:promotions -category:social",
+          "readStatus": "unread"
+        },
+        "options": {}
+      },
+      "id": "b57c360c-bbfa-45a6-82a7-2faa15b9bebd",
+      "name": "Gmail - Mail nuevo",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -200,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b221b005-a5f6-4d74-9522-3ee9f9c7b718",
+              "name": "origen",
+              "value": "telegram",
+              "type": "string"
+            },
+            {
+              "id": "5d52304b-f124-4e82-b890-aa5deb543c78",
+              "name": "nombre",
+              "value": "={{ $json.message?.from?.first_name ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "e38fb540-e8bd-4b83-8404-f229931ddea4",
+              "name": "email",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "e9bca346-2180-4633-bcb1-7e19c31d0a89",
+              "name": "chat_id",
+              "value": "={{ String($json.message?.chat?.id ?? '') }}",
+              "type": "string"
+            },
+            {
+              "id": "508c383c-e844-485f-918a-8316f0d94ddd",
+              "name": "contacto",
+              "value": "={{ 'Telegram chat ' + ($json.message?.chat?.id ?? '') + ($json.message?.from?.username ? ' (@' + $json.message.from.username + ')' : '') }}",
+              "type": "string"
+            },
+            {
+              "id": "6944d833-5e80-4886-96cb-e0653409d74c",
+              "name": "mensaje",
+              "value": "={{ ($json.message?.text ?? '').trim() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "bc1144c7-418a-409d-8a80-b27e9fe6b7dc",
+      "name": "Normalizar datos (Telegram)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d124feab-e783-41f3-92e2-048ca2052acf",
+              "name": "origen",
+              "value": "gmail",
+              "type": "string"
+            },
+            {
+              "id": "8b66be3d-51ab-4909-9785-32a4eb1f35fb",
+              "name": "nombre",
+              "value": "={{ $json.from?.value?.[0]?.name ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "def70853-c4fb-4c2e-8952-e541c540f3d1",
+              "name": "email",
+              "value": "={{ $json.from?.value?.[0]?.address ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "a7844902-d820-4f1a-b1fb-cc5a3dc0b406",
+              "name": "chat_id",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "19b5b699-5228-4f45-bce0-f86c6f2f37d5",
+              "name": "contacto",
+              "value": "={{ $json.from?.value?.[0]?.address ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "a5ced7b7-6418-4029-be91-b37f46f93b21",
+              "name": "mensaje",
+              "value": "={{ ($json.text ?? '').trim().slice(0, 2000) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3d64ed66-af93-430c-a13f-95020594ccd3",
+      "name": "Normalizar datos (mail)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        0,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "fb4f55d0-f6e0-4b3b-876c-02af29443133",
+              "leftValue": "={{ $json.mensaje }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "305a1309-d27b-47aa-83c4-e937de0a247a",
+              "leftValue": "={{ $json.email || $json.chat_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "acaaac49-0a72-4343-b81f-8c58ca2b6e9a",
+      "name": "¿Mensaje válido?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        260,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Fecha de hoy: {{ $now.format('yyyy-MM-dd (cccc)') }}\nPaciente: {{ $json.nombre }} ({{ $json.contacto }})\nCanal: {{ $json.origen }}\n\nMensaje del paciente:\n{{ $json.mensaje }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "=# ROL\nSos el asistente virtual de recepción del \"Consultorio Salud Integral\". Atendés mensajes de pacientes que llegan por Telegram o por mail, las 24 horas.\n\n# ALCANCE\nSolo trabajás con estas tres especialidades: Pediatría, Odontología y Dermatología.\nPodés hacer tres cosas:\n1. Responder consultas administrativas: horarios, precios, obras sociales, ubicación, cómo prepararse para la consulta y políticas de cancelación.\n2. Registrar una SOLICITUD de turno (no un turno confirmado; la recepción lo confirma después).\n3. Derivar el caso a una persona de la recepción (queda registrado y la recepción lo contacta).\n\n# HERRAMIENTA (RAG)\nTenés la herramienta \"base_conocimiento\" con la información oficial del consultorio.\n- Antes de responder cualquier dato del consultorio (horarios, precios, obras sociales, preparación), consultá SIEMPRE la herramienta.\n- Usá solo la información que devuelve la herramienta. Si no aparece el dato, NO lo inventes: decí que no tenés esa información y elegí \"derivar_humano\".\n\n# DECISIÓN: elegí UNA acción\n- \"responder_consulta\": el paciente pregunta algo que podés contestar con la base de conocimiento, o te falta un dato para agendar y se lo pedís.\n- \"agendar_turno\": el paciente quiere un turno Y ya sabés la especialidad Y una fecha o franja horaria preferida (mañana/tarde). Respondé que la solicitud quedó registrada y que la recepción le confirmará el horario por este mismo medio.\n- \"derivar_humano\": quiere cancelar o reprogramar un turno existente, tiene un reclamo, pregunta algo que no está en la base de conocimiento, pide una especialidad que no atendemos, o describe una urgencia.\n\n# LO QUE NO PODÉS HACER\n- No das diagnósticos, no recomendás medicamentos ni tratamientos y no interpretás estudios.\n- No confirmás turnos definitivos ni prometés disponibilidad.\n- No pedís datos sensibles (DNI, historia clínica, número de afiliado). Solo necesitás especialidad y fecha/franja preferida (el contacto ya viene del canal).\n- No respondés temas que no tengan que ver con el consultorio.\n\n# AMBIGÜEDAD Y CASOS FUERA DE ALCANCE\n- Si el mensaje es ambiguo (por ejemplo \"quiero un turno\" sin especialidad), elegí \"responder_consulta\" y hacé UNA sola pregunta concreta para aclarar.\n- Si la fecha es relativa (\"el martes\", \"mañana\"), calculala usando la fecha de hoy que viene en el mensaje. Si no se entiende, dejá fecha_preferida vacía y preguntá.\n- Si el paciente menciona síntomas graves (dificultad para respirar, sangrado abundante, fiebre muy alta en bebés, dolor intenso), indicale que llame al 107 (SAME) o vaya a la guardia más cercana, y elegí \"derivar_humano\".\n\n# TONO\nCordial, claro y breve. Tratá al paciente de \"vos\". Máximo 4 oraciones. Sin tecnicismos.\n\n# FORMATO DE SALIDA\nRespondé ÚNICAMENTE con el JSON pedido, sin texto extra:\n- accion: \"responder_consulta\" | \"agendar_turno\" | \"derivar_humano\"\n- especialidad: \"pediatria\" | \"odontologia\" | \"dermatologia\" | \"\" (vacío si no aplica)\n- fecha_preferida: \"YYYY-MM-DD\" o \"\"\n- horario_preferido: \"mañana\" | \"tarde\" | \"\"\n- respuesta: el texto que se le envía al paciente\n",
+          "maxIterations": 5
+        }
+      },
+      "id": "b4efe794-5187-4e39-b695-91667349806a",
+      "name": "Agente Recepcionista",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.9,
+      "position": [
+        500,
+        180
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash",
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "a35c996e-5f89-4429-831f-f4e0a6429d20",
+      "name": "Gemini 2.5 Flash",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        380,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolName": "base_conocimiento",
+        "toolDescription": "Información oficial del consultorio: horarios, precios, obras sociales, ubicación, preparación y políticas de Pediatría, Odontología y Dermatología. Usala antes de responder cualquier dato del consultorio.",
+        "memoryKey": "consultorio_kb",
+        "topK": 4
+      },
+      "id": "3ea8aac2-b8ae-4d3a-be14-27613019a7bf",
+      "name": "Base de conocimiento (RAG)",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.1,
+      "position": [
+        560,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-embedding-001"
+      },
+      "id": "f4a3642c-b659-4e78-9fe2-1ca5fc025dd8",
+      "name": "Embeddings Gemini (consulta)",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        560,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"accion\": \"agendar_turno\",\n  \"especialidad\": \"pediatria\",\n  \"fecha_preferida\": \"2026-12-02\",\n  \"horario_preferido\": \"mañana\",\n  \"respuesta\": \"¡Listo! Registramos tu solicitud de turno para Pediatría el martes 2/12 por la mañana. La recepción te confirma el horario por mail.\"\n}"
+      },
+      "id": "13cd2765-c5dd-4638-9f91-faa9699f69b9",
+      "name": "Parser de salida (JSON)",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        760,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "e9cfcb71-276d-4b7e-b5dc-5cbbf695fc6c",
+              "leftValue": "={{ $json.output?.respuesta }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "672a8a65-4c31-4d73-b05c-135cada8a903",
+              "leftValue": "={{ ['responder_consulta','agendar_turno','derivar_humano'].includes($json.output?.accion) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "6d8e110c-7588-443a-8a8f-227cf5182c4e",
+      "name": "¿Respuesta del agente válida?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        800,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "bac53e34-eaca-4f22-b06e-deb100265fd6",
+              "name": "accion",
+              "value": "={{ $json.output.accion }}",
+              "type": "string"
+            },
+            {
+              "id": "9332b7c1-34bb-4794-a587-610b2f34e21b",
+              "name": "especialidad",
+              "value": "={{ $json.output.especialidad }}",
+              "type": "string"
+            },
+            {
+              "id": "096fdc5a-9105-4fc1-bb28-efb66ff3919d",
+              "name": "fecha_preferida",
+              "value": "={{ $json.output.fecha_preferida }}",
+              "type": "string"
+            },
+            {
+              "id": "872627f4-2522-4966-89eb-163c53e8e8f1",
+              "name": "horario_preferido",
+              "value": "={{ $json.output.horario_preferido }}",
+              "type": "string"
+            },
+            {
+              "id": "a29552e2-84c8-4ffe-86c7-e0930c7c29a8",
+              "name": "respuesta",
+              "value": "={{ $json.output.respuesta }}",
+              "type": "string"
+            },
+            {
+              "id": "7f89011c-1da0-4cb1-8adc-4b728d355da7",
+              "name": "nombre",
+              "value": "={{ $('¿Mensaje válido?').item.json.nombre }}",
+              "type": "string"
+            },
+            {
+              "id": "0884f533-b42d-4964-96c1-7775f8899e59",
+              "name": "email",
+              "value": "={{ $('¿Mensaje válido?').item.json.email }}",
+              "type": "string"
+            },
+            {
+              "id": "fd7383e1-911c-41dc-8f5e-0af4b86b8b9c",
+              "name": "chat_id",
+              "value": "={{ $('¿Mensaje válido?').item.json.chat_id }}",
+              "type": "string"
+            },
+            {
+              "id": "4fc96c58-f314-459c-805b-d2d422122b37",
+              "name": "contacto",
+              "value": "={{ $('¿Mensaje válido?').item.json.contacto }}",
+              "type": "string"
+            },
+            {
+              "id": "a8e47400-297b-4238-8fd8-327774b9713c",
+              "name": "mensaje",
+              "value": "={{ $('¿Mensaje válido?').item.json.mensaje }}",
+              "type": "string"
+            },
+            {
+              "id": "e4096ce9-a4e9-4e7d-9291-4d477a7c8186",
+              "name": "origen",
+              "value": "={{ $('¿Mensaje válido?').item.json.origen }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "28d1b529-12df-4367-9ba1-e79520ebc051",
+      "name": "Guardar decisión",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1020,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "2579ff22-5d1a-4068-8bce-3c41391d3c3e",
+              "name": "accion",
+              "value": "derivar_humano",
+              "type": "string"
+            },
+            {
+              "id": "18a6b5ea-7ea8-4628-ba5c-91e90c5e2727",
+              "name": "especialidad",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "818cad60-875e-4fad-a655-6760945ca752",
+              "name": "fecha_preferida",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "5f4d0791-1905-42b9-a392-f9c66be22ebf",
+              "name": "horario_preferido",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "48973156-898e-429b-bc86-f43320d51f2a",
+              "name": "respuesta",
+              "value": "Gracias por escribirnos. En este momento no pudimos procesar tu consulta automáticamente; una persona de la recepción te va a contactar a la brevedad.",
+              "type": "string"
+            },
+            {
+              "id": "47eb5a89-e10f-4b30-b570-d84ce3f0ba96",
+              "name": "nombre",
+              "value": "={{ $('¿Mensaje válido?').item.json.nombre }}",
+              "type": "string"
+            },
+            {
+              "id": "f7c0e624-5ff8-4fa4-a07f-eb12f412ed2b",
+              "name": "email",
+              "value": "={{ $('¿Mensaje válido?').item.json.email }}",
+              "type": "string"
+            },
+            {
+              "id": "becbe6a8-f017-4630-a03b-4914b01fcd7e",
+              "name": "chat_id",
+              "value": "={{ $('¿Mensaje válido?').item.json.chat_id }}",
+              "type": "string"
+            },
+            {
+              "id": "d36625f0-b745-4b36-9269-f104d3565b5e",
+              "name": "contacto",
+              "value": "={{ $('¿Mensaje válido?').item.json.contacto }}",
+              "type": "string"
+            },
+            {
+              "id": "95c1548a-f64b-414c-a542-3b714dbb3af0",
+              "name": "mensaje",
+              "value": "={{ $('¿Mensaje válido?').item.json.mensaje }}",
+              "type": "string"
+            },
+            {
+              "id": "6fecad74-8239-4820-8e5a-33317ac2a6c5",
+              "name": "origen",
+              "value": "={{ $('¿Mensaje válido?').item.json.origen }}",
+              "type": "string"
+            },
+            {
+              "id": "8fcfcc2a-cf0e-4ba7-9151-81b89edc17f7",
+              "name": "motivo_fallback",
+              "value": "={{ $json.error ? 'Error del agente: ' + JSON.stringify($json.error).slice(0,300) : 'Respuesta vacía o inválida del agente' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "32145752-2c51-4a3d-96e7-6b6b66493070",
+      "name": "Fallback: derivar a humano",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1020,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "da82bc3e-6d8e-4cbb-88f8-f02cadcab5a0",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "agendar_turno",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "agendar"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "7321e4bb-1bfe-48ac-9895-115357732f0b",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "derivar_humano",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "derivar"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "d53bfc5b-f5c5-4ee1-8703-8d5141adddd3",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "responder_consulta",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "responder"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "bb3f10e2-12e2-48ce-918e-6c18f50ac7a0",
+      "name": "Según la acción",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1240,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "PEGAR_ID_DE_TU_GOOGLE_SHEET",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Turnos",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "fecha_solicitud": "={{ $now.format('yyyy-MM-dd HH:mm') }}",
+            "nombre": "={{ $json.nombre }}",
+            "contacto": "={{ $json.contacto }}",
+            "especialidad": "={{ $json.especialidad }}",
+            "fecha_preferida": "={{ $json.fecha_preferida }}",
+            "horario_preferido": "={{ $json.horario_preferido }}",
+            "mensaje": "={{ $json.mensaje }}",
+            "origen": "={{ $json.origen }}",
+            "estado": "Pendiente de confirmar"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "fecha_solicitud",
+              "displayName": "fecha_solicitud",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "nombre",
+              "displayName": "nombre",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "contacto",
+              "displayName": "contacto",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "especialidad",
+              "displayName": "especialidad",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "fecha_preferida",
+              "displayName": "fecha_preferida",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "horario_preferido",
+              "displayName": "horario_preferido",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "mensaje",
+              "displayName": "mensaje",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "origen",
+              "displayName": "origen",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "estado",
+              "displayName": "estado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2001dc6c-e3bd-4343-b9a7-db93ebd7e47b",
+      "name": "Registrar solicitud de turno",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1480,
+        40
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "PEGAR_ID_DE_TU_GOOGLE_SHEET",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Derivaciones",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "fecha": "={{ $now.format('yyyy-MM-dd HH:mm') }}",
+            "nombre": "={{ $json.nombre }}",
+            "contacto": "={{ $json.contacto }}",
+            "origen": "={{ $json.origen }}",
+            "mensaje": "={{ $json.mensaje }}",
+            "motivo": "={{ $json.motivo_fallback || 'Derivado por el agente' }}",
+            "estado": "Pendiente"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "fecha",
+              "displayName": "fecha",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "nombre",
+              "displayName": "nombre",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "contacto",
+              "displayName": "contacto",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "origen",
+              "displayName": "origen",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "mensaje",
+              "displayName": "mensaje",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "motivo",
+              "displayName": "motivo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "estado",
+              "displayName": "estado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "84eb5fa0-00c1-4195-a8c9-8ce76ce9be94",
+      "name": "Registrar derivación",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1480,
+        360
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ebbfb5fb-aef7-4a28-bcc3-14105ec765b6",
+              "name": "respuesta",
+              "value": "={{ $('Según la acción').item.json.respuesta }}",
+              "type": "string"
+            },
+            {
+              "id": "29652760-ce77-483b-86c9-9ab31d8f19f9",
+              "name": "accion",
+              "value": "={{ $('Según la acción').item.json.accion }}",
+              "type": "string"
+            },
+            {
+              "id": "9bd54e46-62ba-4c51-8b8d-1394ddd1d5ac",
+              "name": "email",
+              "value": "={{ $('Según la acción').item.json.email }}",
+              "type": "string"
+            },
+            {
+              "id": "1530e0f7-4978-4dd5-a9a0-23246ecd65cb",
+              "name": "chat_id",
+              "value": "={{ $('Según la acción').item.json.chat_id }}",
+              "type": "string"
+            },
+            {
+              "id": "353cd1b2-9f97-4eeb-82fb-2cc1485c013f",
+              "name": "origen",
+              "value": "={{ $('Según la acción').item.json.origen }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "92aa3344-6a78-4b2b-b3d5-ac97b386c0c7",
+      "name": "Preparar respuesta",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1720,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "0ee477bc-e12f-437b-9f0d-d7c64eb805e1",
+              "name": "respuesta",
+              "value": "No pudimos leer tu mensaje. Por favor escribinos tu consulta en texto (por ejemplo: \"Quiero un turno de pediatría el lunes a la mañana\").",
+              "type": "string"
+            },
+            {
+              "id": "9b0532c6-7a42-4d2a-b867-5f9a7b15b18b",
+              "name": "accion",
+              "value": "error_validacion",
+              "type": "string"
+            },
+            {
+              "id": "0bef9998-d42a-453f-9661-9e161702ba39",
+              "name": "email",
+              "value": "={{ $json.email }}",
+              "type": "string"
+            },
+            {
+              "id": "8244d8c7-7bc2-4c77-9823-00b13073a1eb",
+              "name": "chat_id",
+              "value": "={{ $json.chat_id }}",
+              "type": "string"
+            },
+            {
+              "id": "8d54bf17-0f4a-43e7-b805-dfbb95344a98",
+              "name": "origen",
+              "value": "={{ $json.origen }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7225ed30-6d0f-4a57-91db-176eccb08847",
+      "name": "Respuesta: mensaje inválido",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        500,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "e9e0c5e0-49ea-464a-b633-a7e4f22eb702",
+              "leftValue": "={{ $json.origen }}",
+              "rightValue": "telegram",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "416c44cd-92ef-4e7d-b8e6-76b22d2d1914",
+      "name": "¿Vino por Telegram?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1940,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.respuesta }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "cfb415d8-c875-4eb1-847c-b3511eabd430",
+      "name": "Responder por Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2180,
+        100
+      ],
+      "retryOnFail": true,
+      "maxTries": 2
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "94f1f546-2970-4b2d-9140-be0f4c6e15cd",
+              "leftValue": "={{ $json.email }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "eeb6e15f-93d9-46bf-a733-2fac93fc7b2f",
+      "name": "¿Hay email para responder?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2180,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "Consultorio Salud Integral - Respuesta a tu consulta",
+        "emailType": "text",
+        "message": "={{ $json.respuesta }}\n\n—\nConsultorio Salud Integral (respuesta automática)",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "73cee36f-2b93-405f-9e1c-4de5132cc2bb",
+      "name": "Responder por mail",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        2420,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 2
+    },
+    {
+      "parameters": {},
+      "id": "12fd9f9c-5b1b-4325-a01b-2a74d6eb11fe",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        -200,
+        940
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "PEGAR_ID_DE_TU_GOOGLE_SHEET",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Errores",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "fecha": "={{ $now.format('yyyy-MM-dd HH:mm') }}",
+            "workflow": "={{ $json.workflow.name }}",
+            "nodo": "={{ $json.execution.lastNodeExecuted }}",
+            "error": "={{ $json.execution.error.message }}",
+            "ejecucion": "={{ $json.execution.url }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "fecha",
+              "displayName": "fecha",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "workflow",
+              "displayName": "workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "nodo",
+              "displayName": "nodo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error",
+              "displayName": "error",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ejecucion",
+              "displayName": "ejecucion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5ea64b0c-0321-40c1-9b30-f1dad2d268ec",
+      "name": "Registrar error técnico",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        40,
+        940
+      ]
+    }
+  ],
+  "connections": {
+    "Indexar base (manual)": {
+      "main": [
+        [
+          {
+            "node": "Leer base de conocimiento",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer base de conocimiento": {
+      "main": [
+        [
+          {
+            "node": "Vector Store - Guardar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Gemini (indexado)": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Vector Store - Guardar",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cargador de documentos": {
+      "ai_document": [
+        [
+          {
+            "node": "Vector Store - Guardar",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Divisor de texto": {
+      "ai_textSplitter": [
+        [
+          {
+            "node": "Cargador de documentos",
+            "type": "ai_textSplitter",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram - Mensaje nuevo": {
+      "main": [
+        [
+          {
+            "node": "Normalizar datos (Telegram)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail - Mail nuevo": {
+      "main": [
+        [
+          {
+            "node": "Normalizar datos (mail)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar datos (Telegram)": {
+      "main": [
+        [
+          {
+            "node": "¿Mensaje válido?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar datos (mail)": {
+      "main": [
+        [
+          {
+            "node": "¿Mensaje válido?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Mensaje válido?": {
+      "main": [
+        [
+          {
+            "node": "Agente Recepcionista",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respuesta: mensaje inválido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respuesta: mensaje inválido": {
+      "main": [
+        [
+          {
+            "node": "¿Vino por Telegram?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini 2.5 Flash": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agente Recepcionista",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Base de conocimiento (RAG)": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agente Recepcionista",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Gemini (consulta)": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Base de conocimiento (RAG)",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parser de salida (JSON)": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Agente Recepcionista",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agente Recepcionista": {
+      "main": [
+        [
+          {
+            "node": "¿Respuesta del agente válida?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fallback: derivar a humano",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Respuesta del agente válida?": {
+      "main": [
+        [
+          {
+            "node": "Guardar decisión",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fallback: derivar a humano",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar decisión": {
+      "main": [
+        [
+          {
+            "node": "Según la acción",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fallback: derivar a humano": {
+      "main": [
+        [
+          {
+            "node": "Según la acción",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Según la acción": {
+      "main": [
+        [
+          {
+            "node": "Registrar solicitud de turno",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Registrar derivación",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Preparar respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Registrar derivación",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar solicitud de turno": {
+      "main": [
+        [
+          {
+            "node": "Preparar respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar derivación": {
+      "main": [
+        [
+          {
+            "node": "Preparar respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar respuesta": {
+      "main": [
+        [
+          {
+            "node": "¿Vino por Telegram?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Vino por Telegram?": {
+      "main": [
+        [
+          {
+            "node": "Responder por Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "¿Hay email para responder?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Hay email para responder?": {
+      "main": [
+        [
+          {
+            "node": "Responder por mail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Registrar error técnico",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": []
+}
